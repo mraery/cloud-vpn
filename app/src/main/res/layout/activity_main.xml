@@ -175,7 +175,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:text="v2.0 • Otomatik WARP + Çoklu Port Failover"
+            android:text="v2.1 • Otomatik WARP + Çoklu Port Failover"
             android:textColor="@color/text_secondary"
             android:textSize="12sp" />
     </LinearLayout>

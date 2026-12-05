@@ -6,11 +6,14 @@ import android.text.InputType
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
 import com.gcpvpn.app.databinding.ActivityMainBinding
 import com.wireguard.android.backend.Tunnel
@@ -25,6 +28,20 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var isBusy = false
     private var statsJob: Job? = null
+
+    private val stateListener: (Tunnel.State) -> Unit = { state ->
+        runOnUiThread {
+            if (!isBusy) {
+                updateUiState(state)
+            }
+        }
+    }
+
+    companion object {
+        private const val KEY_TRACE_INFO = "trace_info"
+        private const val KEY_RX_TEXT = "rx_text"
+        private const val KEY_TX_TEXT = "tx_text"
+    }
 
     private val vpnPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -42,13 +59,30 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        VpnManager.onStateChanged = { state ->
-            runOnUiThread {
-                if (!isBusy) {
-                    updateUiState(state)
-                }
-            }
+        val baseLeft = binding.root.paddingLeft
+        val baseTop = binding.root.paddingTop
+        val baseRight = binding.root.paddingRight
+        val baseBottom = binding.root.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { view, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            view.setPadding(
+                baseLeft + insets.left,
+                baseTop + insets.top,
+                baseRight + insets.right,
+                baseBottom + insets.bottom
+            )
+            windowInsets
         }
+
+        if (savedInstanceState != null) {
+            savedInstanceState.getString(KEY_TRACE_INFO)?.let { binding.tvTraceInfo.text = it }
+            savedInstanceState.getString(KEY_RX_TEXT)?.let { binding.tvRx.text = it }
+            savedInstanceState.getString(KEY_TX_TEXT)?.let { binding.tvTx.text = it }
+        }
+
+        VpnManager.onStateChanged = stateListener
 
         binding.btnPower.setOnClickListener {
             if (isBusy) return@setOnClickListener
@@ -78,6 +112,20 @@ class MainActivity : AppCompatActivity() {
 
         refreshEndpointLabel()
         updateUiState(VpnManager.currentState)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_TRACE_INFO, binding.tvTraceInfo.text?.toString())
+        outState.putString(KEY_RX_TEXT, binding.tvRx.text?.toString())
+        outState.putString(KEY_TX_TEXT, binding.tvTx.text?.toString())
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        if (VpnManager.onStateChanged === stateListener) {
+            VpnManager.onStateChanged = null
+        }
     }
 
     override fun onResume() {
@@ -251,9 +299,13 @@ class MainActivity : AppCompatActivity() {
         container.addView(cbIpv6)
         container.addView(etConfig)
 
+        val scrollWrapper = ScrollView(this).apply {
+            addView(container)
+        }
+
         AlertDialog.Builder(this)
             .setTitle("Gelişmiş / Özel Config")
-            .setView(container)
+            .setView(scrollWrapper)
             .setPositiveButton("Kaydet") { _, _ ->
                 WarpRegistrar.setUseCustomConfig(this, cbUseCustom.isChecked)
                 WarpRegistrar.setIpv6Enabled(this, cbIpv6.isChecked)
